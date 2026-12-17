@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Áreas de Servicio Potencial · ZM de Oaxaca</title>
+<meta name="description" content="Índice de Áreas de Servicio Potencial (IASP) — Plan Maestro de Movilidad de la Zona Metropolitana de Oaxaca.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --surface: #ffffff;
+    --plane: #f9f9f9;
+    --ink: #191919;
+    --ink-2: #666666;
+    --rule: #e4e4e4;
+    --accent: #1757ac;
+    --c1: #84b9f3; --c2: #338ced; --c3: #2370cd; --c4: #1757ac; --c5: #0e3d7e;
+    --nodata: #d9d9d9;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; grid-template-columns: 360px 1fr; background: var(--plane); }
+  #map { height: 100%; }
+
+  aside {
+    height: 100%; overflow-y: auto; background: var(--surface);
+    border-right: 1px solid var(--rule); padding: 20px 20px 28px;
+    display: flex; flex-direction: column; gap: 18px; font-size: 14px; line-height: 1.45;
+  }
+  .eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 4px; }
+  h1 { font-size: 20px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 8px; font-weight: 600; }
+  p { margin: 0; }
+  .muted { color: var(--ink-2); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--plane); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--ink-2); }
+
+  select { width: 100%; font: inherit; padding: 7px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }
+  label.check { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
+
+  .legend { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+  .legend div { display: flex; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .sw { width: 22px; height: 14px; border-radius: 3px; flex: none; }
+  .sw.outline { background: var(--c4); border: 3px solid #f47230; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 11px; border-bottom: 1px solid var(--rule); padding: 4px 4px; }
+  td { padding: 4px; border-bottom: 1px solid #f0f0f0; }
+  td.n, th.n { text-align: right; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tbody tr:focus { background: #eef5fe; outline: none; }
+  .tablewrap { max-height: 260px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
+  .tablewrap thead th { position: sticky; top: 0; background: var(--surface); }
+
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+  details ul { margin: 6px 0; padding-left: 18px; }
+  .weights td:last-child { text-align: right; }
+
+  .maplibregl-popup-content { font: 13px/1.4 system-ui, sans-serif; padding: 10px 12px; border-radius: 8px; min-width: 230px; }
+  .pop h3 { margin: 0 0 6px; font-size: 14px; }
+  .pop .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border: 2px solid #f47230; border-radius: 4px; margin-left: 4px; }
+  .pop table td { border: 0; padding: 2px 4px; }
+  .pop .q { display: inline-block; width: 18px; text-align: center; border-radius: 3px; color: #fff; font-weight: 600; }
+
+  #hover {
+    position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; font-size: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.12); display: none; white-space: nowrap; z-index: 2;
+  }
+  .mapwrap { position: relative; height: 100%; }
+
+  @media (max-width: 800px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; }
+    .mapwrap { order: -1; height: 55vh; }
+    aside { height: auto; border-right: 0; border-top: 1px solid var(--rule); }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <p class="eyebrow">Plan Maestro de Movilidad · ZM de Oaxaca</p>
+    <h1>Áreas de Servicio Potencial</h1>
+    <p class="muted">Índice multicriterio (IASP) sobre malla hexagonal que identifica dónde converge la demanda potencial de transporte, a partir de variables demográficas y económicas.</p>
+  </header>
+
+  <section class="stats" id="stats" aria-label="Resumen">
+    <div class="stat"><b id="s-validas">—</b><span>celdas con dato</span></div>
+    <div class="stat"><b id="s-prior">—</b><span>prioritarias</span></div>
+    <div class="stat"><b id="s-umbral">—</b><span>umbral decil sup.</span></div>
+  </section>
+
+  <section>
+    <h2>Capa</h2>
+    <select id="var" aria-label="Variable a mostrar">
+      <option value="ind_asp">Índice ASP (0–5)</option>
+      <option value="q_dens_pob">Densidad de población · quintil (40 %)</option>
+      <option value="q_dens_uee">Densidad de UE especializadas · quintil (25 %)</option>
+      <option value="q_ue_perocu">Pob. ocupada en UE · quintil (20 %)</option>
+      <option value="q_uee_perocu">Pob. ocupada en UE especializadas · quintil (15 %)</option>
+    </select>
+    <label class="check"><input type="checkbox" id="solo-prior"> Mostrar solo zonas prioritarias (decil superior)</label>
+    <label class="check"><input type="checkbox" id="malla" checked> Mostrar malla sin dato</label>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section>
+    <h2>Zonas prioritarias</h2>
+    <p class="muted" style="margin-bottom:8px">Celdas del decil superior del índice. Haz clic en una fila para ubicarla.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>Celda</th><th class="n">IASP</th><th class="n">Pob.</th><th class="n">Ocup. UE</th></tr></thead>
+        <tbody id="tabla"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Metodología</summary>
+      <p>Suma lineal ponderada (WLC) de cuatro variables, cada una normalizada por quintiles (1–5) calculados solo sobre celdas válidas:</p>
+      <table class="weights" style="margin:8px 0">
+        <tr><td>Densidad de población (hab/ha)</td><td>0.40</td></tr>
+        <tr><td>Densidad de UE especializadas (ue/ha)</td><td>0.25</td></tr>
+        <tr><td>Población ocupada en UE</td><td>0.20</td></tr>
+        <tr><td>Población ocupada en UE especializadas</td><td>0.15</td></tr>
+      </table>
+      <p><b>UE especializadas:</b> subsectores SCIAN de atractores de viaje metropolitanos — 611 educación; 621, 622, 624 salud y asistencia social; 711–713 esparcimiento, cultura y deporte; 521, 522 banca; 481, 482, 485 transporte de pasajeros; 812, 813 servicios personales y asociaciones; 931, 932 gobierno. Se excluyen comercio al por menor (46) y restaurantes y bares (722) por ser atractores de proximidad.</p>
+      <p style="margin-top:6px"><b>Población ocupada:</b> valor mínimo del estrato <code>per_ocu</code> del DENUE.</p>
+      <p style="margin-top:6px">Las celdas sin población ni actividad económica quedan sin dato (no cero). Quintil 0 en una variable indica que la celda es válida para el índice pero no registra esa variable.</p>
+      <p style="margin-top:6px"><b>Fuentes:</b> INEGI, Censo de Población y Vivienda 2020; INEGI, DENUE.</p>
+    </details>
+  </section>
+
+  <footer class="muted" style="font-size:12px;margin-top:auto">
+    Elaboración: Alonso Cortés, 2026. Mapa base © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>.
+    <a href="data/asp.geojson" download>Descargar GeoJSON</a>.
+  </footer>
+</aside>
+
+<div class="mapwrap">
+  <div id="map" role="region" aria-label="Mapa de Áreas de Servicio Potencial"></div>
+  <div id="hover"></div>
+</div>
+
+<script>
+const COLORS = ['#84b9f3', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
+const NODATA = '#d9d9d9';
+const INK = '#191919';
+const PRIOR = '#f47230';
+
+const VARS = {
+  ind_asp: {
+    label: 'Índice ASP',
+    color: ['step', ['get', 'ind_asp'], COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4]],
+    legend: ['0 – 1', '1 – 2', '2 – 3', '3 – 4', '4 – 5'],
+  },
+};
+const QVARS = {
+  q_dens_pob: 'Densidad de población',
+  q_dens_uee: 'Densidad de UE especializadas',
+  q_ue_perocu: 'Población ocupada en UE',
+  q_uee_perocu: 'Pob. ocupada en UE especializadas',
+};
+for (const [k, label] of Object.entries(QVARS)) {
+  VARS[k] = {
+    label,
+    color: ['match', ['get', k], 1, COLORS[0], 2, COLORS[1], 3, COLORS[2], 4, COLORS[3], 5, COLORS[4], NODATA],
+    legend: ['Quintil 1 (bajo)', 'Quintil 2', 'Quintil 3', 'Quintil 4', 'Quintil 5 (alto)'],
+    extra: 'Sin registro (0)',
+  };
+}
+
+const fmt = new Intl.NumberFormat('es-MX');
+const f = (v, d = 0) => v == null ? '—' : fmt.format(+v.toFixed(d));
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+  center: [-96.72, 17.06],
+  zoom: 11,
+  attributionControl: { compact: true },
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+map.addControl(new maplibregl.FullscreenControl(), 'top-right');
+
+let DATA;
+const hoverEl = document.getElementById('hover');
+
+function renderLegend(key) {
+  const v = VARS[key];
+  const el = document.getElementById('legend');
+  el.innerHTML = v.legend.map((t, i) => `<div><span class="sw" style="background:${COLORS[i]}"></span>${t}</div>`).join('')
+    + (v.extra ? `<div><span class="sw" style="background:${NODATA}"></span>${v.extra}</div>` : '')
+    + `<div><span class="sw outline"></span>Zona prioritaria (IASP ≥ ${DATA.metadata.umbral_decil_superior})</div>`;
+}
+
+function applyFilter() {
+  const solo = document.getElementById('solo-prior').checked;
+  const f = solo ? ['==', ['get', 'prioritaria'], 1] : ['has', 'ind_asp'];
+  map.setFilter('asp-fill', f);
+  map.setFilter('asp-line', f);
+}
+
+function setVar(key) {
+  map.setPaintProperty('asp-fill', 'fill-color', VARS[key].color);
+  renderLegend(key);
+}
+
+function qChip(q) {
+  if (!q) return '<span class="q" style="background:' + NODATA + ';color:' + INK + '">0</span>';
+  return `<span class="q" style="background:${COLORS[q - 1]}">${q}</span>`;
+}
+
+function popupHTML(p) {
+  return `<div class="pop">
+    <h3>Celda ${p.id} · IASP ${f(p.ind_asp, 2)}${p.prioritaria ? '<span class="badge">Prioritaria</span>' : ''}</h3>
+    <table>
+      <tr><td>Población 2020</td><td class="n">${f(p.pob)} hab</td></tr>
+      <tr><td>Densidad de población</td><td class="n">${f(p.dens_pob, 1)} hab/ha</td><td>${qChip(p.q_dens_pob)}</td></tr>
+      <tr><td>UE especializadas</td><td class="n">${f(p.uee)} (${f(p.dens_uee, 2)}/ha)</td><td>${qChip(p.q_dens_uee)}</td></tr>
+      <tr><td>Pob. ocupada en UE</td><td class="n">${f(p.ue_perocu)}</td><td>${qChip(p.q_ue_perocu)}</td></tr>
+      <tr><td>Pob. ocupada UE esp.</td><td class="n">${f(p.uee_perocu)}</td><td>${qChip(p.q_uee_perocu)}</td></tr>
+      <tr><td>Unidades económicas (total)</td><td class="n">${f(p.ue)}</td></tr>
+      <tr><td>Manzanas</td><td class="n">${f(p.manzanas)}</td></tr>
+    </table>
+    <p class="muted" style="margin-top:4px;font-size:11px">Chip = quintil (1–5) usado en el índice.</p>
+  </div>`;
+}
+
+function bboxOf(geom) {
+  const pts = geom.coordinates[0];
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+}
+function centroid(geom) {
+  const b = bboxOf(geom);
+  return [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
+}
+
+function buildTable() {
+  const rows = DATA.features
+    .filter(x => x.properties.prioritaria === 1)
+    .sort((a, b) => b.properties.ind_asp - a.properties.ind_asp || (b.properties.pob || 0) - (a.properties.pob || 0));
+  const tb = document.getElementById('tabla');
+  tb.innerHTML = rows.map((x, i) => {
+    const p = x.properties;
+    return `<tr tabindex="0" data-i="${DATA.features.indexOf(x)}"><td>${i + 1}</td><td>${p.id}</td><td class="n">${f(p.ind_asp, 2)}</td><td class="n">${f(p.pob)}</td><td class="n">${f(p.ue_perocu)}</td></tr>`;
+  }).join('');
+  const go = tr => {
+    const feat = DATA.features[+tr.dataset.i];
+    map.flyTo({ center: centroid(feat.geometry), zoom: 14 });
+    map.once('moveend', () => openPopup(feat.properties, centroid(feat.geometry)));
+  };
+  tb.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) go(tr); });
+  tb.addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr'); if (tr) go(tr); } });
+}
+
+let popup;
+function openPopup(props, lngLat) {
+  if (popup) popup.remove();
+  popup = new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(lngLat).setHTML(popupHTML(props)).addTo(map);
+  map.setFilter('asp-sel', ['==', ['get', 'id'], props.id]);
+  popup.on('close', () => map.setFilter('asp-sel', ['==', ['get', 'id'], -1]));
+}
+
+map.on('error', e => console.error(e.error || e));
+
+map.on('load', async () => {
+  DATA = await fetch('data/asp.geojson').then(r => r.json());
+  const m = DATA.metadata;
+  document.getElementById('s-validas').textContent = fmt.format(m.celdas_validas);
+  document.getElementById('s-prior').textContent = fmt.format(m.celdas_prioritarias);
+  document.getElementById('s-umbral').textContent = '≥ ' + m.umbral_decil_superior;
+
+  map.addSource('asp', { type: 'geojson', data: DATA, promoteId: 'id' });
+
+  // Insert above roads but below place/road labels so names stay legible
+  const styleLayers = map.getStyle().layers;
+  const lastNonSymbol = styleLayers.map(l => l.type).lastIndexOf('line');
+  const firstSymbol = styleLayers.slice(lastNonSymbol + 1).find(l => l.type === 'symbol')?.id;
+  // Basemap labels in Spanish / local names
+  for (const l of styleLayers) {
+    if (l.type === 'symbol' && l.layout && l.layout['text-field']) {
+      map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:es'], ['get', 'name']]);
+    }
+  }
+
+  map.addLayer({
+    id: 'malla', type: 'line', source: 'asp',
+    filter: ['!', ['has', 'ind_asp']],
+    paint: { 'line-color': '#9a9a9a', 'line-width': 0.5, 'line-opacity': 0.5 },
+  }, firstSymbol);
+  map.addLayer({
+    id: 'asp-fill', type: 'fill', source: 'asp',
+    filter: ['has', 'ind_asp'],
+    paint: {
+      'fill-color': VARS.ind_asp.color,
+      // zoom must be the top-level input; hover state goes inside each stop
+      'fill-opacity': ['interpolate', ['linear'], ['zoom'],
+        11, ['case', ['boolean', ['feature-state', 'hover'], false], 0.95, 0.8],
+        15, ['case', ['boolean', ['feature-state', 'hover'], false], 0.85, 0.5]],
+    },
+  }, firstSymbol);
+  map.addLayer({
+    id: 'asp-line', type: 'line', source: 'asp',
+    filter: ['has', 'ind_asp'],
+    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 14, 1.2] },
+  }, firstSymbol);
+  map.addLayer({
+    id: 'asp-prior', type: 'line', source: 'asp',
+    filter: ['==', ['get', 'prioritaria'], 1],
+    paint: { 'line-color': PRIOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 3.5] },
+  }, firstSymbol);
+  map.addLayer({
+    id: 'asp-sel', type: 'line', source: 'asp',
+    filter: ['==', ['get', 'id'], -1],
+    paint: { 'line-color': INK, 'line-width': 4 },
+  });
+
+  map.fitBounds([[m.bbox[0], m.bbox[1]], [m.bbox[2], m.bbox[3]]], { padding: 30, duration: 0 });
+
+  renderLegend('ind_asp');
+  buildTable();
+
+  document.getElementById('var').addEventListener('change', e => setVar(e.target.value));
+  document.getElementById('solo-prior').addEventListener('change', applyFilter);
+  document.getElementById('malla').addEventListener('change', e =>
+    map.setLayoutProperty('malla', 'visibility', e.target.checked ? 'visible' : 'none'));
+
+  let hoverId = null;
+  map.on('mousemove', 'asp-fill', e => {
+    const feat = e.features[0];
+    if (hoverId !== null) map.setFeatureState({ source: 'asp', id: hoverId }, { hover: false });
+    hoverId = feat.id;
+    map.setFeatureState({ source: 'asp', id: hoverId }, { hover: true });
+    map.getCanvas().style.cursor = 'pointer';
+    const key = document.getElementById('var').value;
+    const p = feat.properties;
+    const val = key === 'ind_asp' ? f(p.ind_asp, 2) : 'quintil ' + (p[key] ?? 0);
+    hoverEl.innerHTML = `<b>${VARS[key].label}:</b> ${val}${p.prioritaria ? ' · <b>prioritaria</b>' : ''}<br><span class="muted">${f(p.pob)} hab · ${f(p.ue_perocu)} ocupados en UE</span>`;
+    hoverEl.style.display = 'block';
+    hoverEl.style.left = (e.point.x + 14) + 'px';
+    hoverEl.style.top = (e.point.y + 14) + 'px';
+  });
+  map.on('mouseleave', 'asp-fill', () => {
+    if (hoverId !== null) map.setFeatureState({ source: 'asp', id: hoverId }, { hover: false });
+    hoverId = null;
+    map.getCanvas().style.cursor = '';
+    hoverEl.style.display = 'none';
+  });
+  map.on('click', 'asp-fill', e => openPopup(e.features[0].properties, e.lngLat));
+});
+</script>
+</body>
+</html>
